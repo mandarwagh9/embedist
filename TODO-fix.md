@@ -1,6 +1,6 @@
 # Embedist — TODO Fix List
 
-Generated from comprehensive codebase analysis. Last updated: v0.34.0.
+Generated from comprehensive codebase analysis. Last reconciled against source: **v0.38.0** (2026-05-28).
 
 ## Legend
 - **BROKEN**: Feature doesn't work at all
@@ -84,26 +84,17 @@ Effort: Trivial (1 line) | Low (<1hr) | Medium (1-4hr) | High (4+hr)
 ### 3.1 Agent Mode with Non-Tool Providers — FIXED
 - **Fixed in v0.33.0**: Warning banner shown in Agent mode when using DeepSeek/Ollama/Google
 
-### 3.2 `defaultImplementationMode` Toggle — MISSING
-- `settingsStore.ts:45` has `defaultImplementationMode: 'agent'` but no UI control
-- **Fix**: Add "Default Mode After Plan Approval" toggle in `AISettings.tsx` with Chat/Agent options
-- **Effort**: Low
-- **Files**: `src/stores/settingsStore.ts`, `src/components/Settings/sections/AISettings.tsx`
+### 3.2 `defaultImplementationMode` Toggle — FIXED
+- Verified 2026-05-28: `settingsStore.ts:57` defines the field and setter; `AISettings.tsx:349-357` exposes the "After Plan Approval" Chat/Agent control.
 
 ### 3.3 AI Model Parameters — FIXED
 - **Fixed in v0.33.0**: Temperature, top_p, max_tokens controls added to AISettings, passed to Rust
 
-### 3.4 `PlanPhaseIndicator` Stub — STUB
-- `src/components/AI/PlanPanel/PlanPhaseIndicator.tsx` returns `null`
-- **Fix**: Implement phase progress indicator (5 steps: explore→design→review→clarify→ready, current highlighted)
-- **Effort**: Low
-- **Files**: `src/components/AI/PlanPanel/PlanPhaseIndicator.tsx`
+### 3.4 `PlanPhaseIndicator` Stub — FIXED
+- Verified 2026-05-28: `PlanPhaseIndicator.tsx` renders the 5-phase indicator (explore→design→review→clarify→ready) with per-phase styling.
 
-### 3.5 Token Usage Display — MISSING
-- Backend returns `TokenUsage` but frontend ignores it
-- **Fix**: Display token count in StatusBar or `MessageBubble.tsx`. Add "Show Tokens" toggle in AISettings.
-- **Effort**: Low
-- **Files**: `src/components/AI/MessageBubble.tsx`, `src/stores/aiStore.ts`
+### 3.5 Token Usage Display — FIXED
+- Verified 2026-05-28: `aiStore.ts:21-25` carries `usage` on each `AIMessage`; `MessageBubble.tsx:126-130` renders `total_tokens` when present.
 
 ### 3.6 Provider Model List Mismatch — FIXED
 - **Fixed in v0.33.0**: Model lists consolidated to shared constants
@@ -111,11 +102,8 @@ Effort: Trivial (1 line) | Low (<1hr) | Medium (1-4hr) | High (4+hr)
 ### 3.7 API Request Timeout — FIXED
 - **Fixed in v0.11.9**: 60s timeout added to `reqwest::Client`
 
-### 3.8 Plan Phase Auto-Detection Fragile — FRAGILE
-- Phase transitions use content substring matching (`'approve'`, `'?'`) — unreliable
-- **Fix**: Use explicit phase markers in AI response format, or rely on explicit user/AI action buttons
-- **Effort**: Medium
-- **Files**: `src/components/AI/AIChatPanel.tsx`
+### 3.8 Plan Phase Auto-Detection Fragile — FIXED (v0.38.0)
+- Replaced bare-substring matching with explicit `[[phase: ready]]` / `[[phase: clarify]]` markers (emitted by the plan-mode prompt) plus a tightened phrase fallback anchored to the last 400 chars. `detectPlanPhase()` is exported from `AIChatPanel.tsx` for future unit testability.
 
 ### 3.9 Plan "Discard" — FIXED
 - **Fixed in v0.33.0**: Discard now clears plan-related system messages from store
@@ -158,11 +146,8 @@ Effort: Trivial (1 line) | Low (<1hr) | Medium (1-4hr) | High (4+hr)
 
 ## 5. SERIAL
 
-### 5.1 `SerialConfig` Dead Code — RUST WARNING
-- `serial.rs` has `SerialConfig` struct generating `dead_code` warning
-- **Fix**: Use it (pass config from frontend) or remove it
-- **Effort**: Trivial
-- **Files**: `src-tauri/src/commands/serial.rs`
+### 5.1 `SerialConfig` Dead Code — FIXED
+- Verified 2026-05-28: `serial.rs` no longer contains a `SerialConfig` struct; clippy passes clean with `-D warnings`.
 
 ### 5.2 Serial Code Duplication — FIXED
 - **Fixed in v0.33.0**: Consolidated into `useSerial.ts`, `SerialMonitor.tsx` is a thin wrapper
@@ -198,11 +183,8 @@ Effort: Trivial (1 line) | Low (<1hr) | Medium (1-4hr) | High (4+hr)
 ### 6.5 Sidebar Width Persistence — FIXED
 - **Fixed in v0.33.0**: `sidebarWidth` persisted in `uiStore`
 
-### 6.6 Bottom Panel Resize — PARTIAL
-- `uiStore` has `bottomPanelHeight` but no drag handle exists
-- **Fix**: Add drag handle at top of `BottomPanel.tsx`
-- **Effort**: Low
-- **Files**: `src/components/Layout/BottomPanel.tsx`, `src/stores/uiStore.ts`
+### 6.6 Bottom Panel Resize — FIXED
+- Verified 2026-05-28: `BottomPanel.tsx:76-80` renders a `bottom-panel-resize-handle` with `onMouseDown` wiring to the resize handler (`BottomPanel.tsx:22-54`).
 
 ### 6.7 App Version Mismatch — FIXED
 - **Fixed in v0.33.0**: Version synced across `package.json`, `Cargo.toml`, `tauri.conf.json`
@@ -210,11 +192,8 @@ Effort: Trivial (1 line) | Low (<1hr) | Medium (1-4hr) | High (4+hr)
 ### 6.8 Devtools — FIXED
 - **Fixed in v0.12.0**: Devtools enabled in `tauri.conf.json`
 
-### 6.9 Keyboard Shortcut Help Modal — STUB
-- MenuBar has "Keyboard Shortcuts" but it's a stub
-- **Fix**: Create `KeyboardShortcutsModal.tsx` with all shortcuts grouped by category
-- **Effort**: Low
-- **Files**: `src/components/Layout/MenuBar.tsx`, new component
+### 6.9 Keyboard Shortcut Help Modal — FIXED
+- Verified 2026-05-28: `MenuBar.tsx:264` opens the modal; `MenuBar.tsx:458-507` renders the full shortcut listing grouped by File / Tabs / AI Modes / View / Build.
 
 ### 6.10 Unsaved Changes in Title Bar — FIXED
 - **Fixed in v0.11.9**: TitleBar shows `•` when any tab is modified
@@ -232,11 +211,8 @@ Effort: Trivial (1 line) | Low (<1hr) | Medium (1-4hr) | High (4+hr)
 ### 7.2 `chat_custom` Message Format — FIXED
 - **Fixed in v0.34.0**: Now uses standard OpenAI `tool_calls` format in assistant messages
 
-### 7.3 `run_shell` Security — SECURITY
-- `run_shell` in `filesystem.rs` executes arbitrary shell commands
-- **Fix**: Review all callers (agent-tools.ts). Add confirmation dialog for destructive shell commands. Validate input strictly.
-- **Effort**: Medium
-- **Files**: `src-tauri/src/commands/filesystem.rs`, `src/lib/agent-tools.ts`
+### 7.3 `run_shell` Security — FIXED (v0.38.0)
+- Added `SHELL_ALLOWLIST` (`pio`, `git`, `npm`/`npx`/`pnpm`/`yarn`, `cargo`/`rustc`/`rustup`, `node`, `python`/`python3`/`py`, `make`/`cmake`/`ninja`, plus read-only utilities). `validate_shell_command()` enforces the allowlist on top of the existing metachar denylist, normalizes the program name (strips path prefix and Windows `.exe`/`.cmd`), and logs every invocation. Covered by 8 dedicated unit tests in `filesystem.rs`. Tool-permission prompt in `agent-tools.ts` is unchanged — the user can still gate `run_shell` per-call.
 
 ### 7.4 `save_plan_file` — FIXED
 - **Fixed in v0.33.0**: Purpose clarified — saves plan files to disk for persistence across sessions
@@ -257,25 +233,14 @@ Effort: Trivial (1 line) | Low (<1hr) | Medium (1-4hr) | High (4+hr)
 ### 8.4 Cargo Clippy Warnings — FIXED
 - **Fixed in v0.34.0**: All clippy warnings resolved
 
-### 8.5 Settings Store Schema Migration — ONGOING
-- Adding fields to `settingsStore` changes persisted schema
-- **Fix**: Ensure defaults in initial state. Consider versioned migrations for major changes.
-- **Effort**: Ongoing
+### 8.5 Settings Store Schema Migration — IN PLACE (v0.38.0)
+- `settingsStore` now declares `version: 1` and a `migrate` callback in its zustand `persist` config. Baseline is a pass-through; future schema bumps should branch on `_fromVersion` to reshape the persisted state.
 
 ---
 
 ## QUICK WINS SUMMARY
 
-| # | Issue | Category | Priority | Effort |
-|---|-------|----------|----------|--------|
-| 1 | `defaultImplementationMode` toggle | AI | P0 | Low |
-| 2 | `PlanPhaseIndicator` implement | AI | P0 | Low |
-| 3 | Token usage display | AI | P1 | Low |
-| 4 | `SerialConfig` dead code | Rust | P1 | Trivial |
-| 5 | DeepSeek tool calling support | AI | P1 | Low |
-| 6 | Keyboard shortcut help modal | UI/UX | P1 | Low |
-| 7 | Bottom panel resize drag handle | UI/UX | P2 | Low |
-| 8 | `run_shell` security hardening | Rust | P2 | Medium |
+All previously-listed quick wins have shipped. See per-section status above for verification details.
 
 ---
 
@@ -285,13 +250,13 @@ Effort: Trivial (1 line) | Low (<1hr) | Medium (1-4hr) | High (4+hr)
 |----------|------|-------|
 | Editor | 0 | 8 |
 | File Explorer | 0 | 10 |
-| AI / Agent | 4 | 8 |
+| AI / Agent | 0 | 12 |
 | Build / PlatformIO | 0 | 6 |
-| Serial | 1 | 5 |
-| UI / UX | 2 | 9 |
-| Rust Backend | 1 | 3 |
-| Architecture / Debt | 1 | 4 |
-| **Total** | **9** | **53** |
+| Serial | 0 | 6 |
+| UI / UX | 0 | 11 |
+| Rust Backend | 0 | 4 |
+| Architecture / Debt | 0 | 5 |
+| **Total** | **0** | **62** |
 
 ---
 
