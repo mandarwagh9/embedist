@@ -570,11 +570,77 @@ pub fn stop_watch(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[command]
-pub async fn run_shell(command: String, cwd: Option<String>, root: Option<String>) -> Result<ShellResult, String> {
-    if command.contains(&['&', '|', ';', '\n', '\r', '$', '`', '(', ')', '{', '}', '<', '>', '!', '~', '*', '?', '[', ']'][..]) {
+// Commands the agent is permitted to invoke through `run_shell`. The list is
+// intentionally narrow: tools the embedded-development workflow legitimately
+// needs, nothing else. Adding to this list is a security decision.
+const SHELL_ALLOWLIST: &[&str] = &[
+    "pio", "platformio",
+    "git",
+    "npm", "npx", "pnpm", "yarn",
+    "cargo", "rustc", "rustup",
+    "node", "python", "python3", "py",
+    "make", "cmake", "ninja",
+    "echo", "where", "which", "type",
+    "dir", "ls", "cd", "pwd",
+    "cat", "head", "tail",
+];
+
+const SHELL_METACHARS: &[char] = &[
+    '&', '|', ';', '\n', '\r', '$', '`', '(', ')', '{', '}', '<', '>', '!', '~', '*', '?', '[', ']',
+];
+
+/// Returns the first whitespace-delimited token from `command`, stripped of
+/// any leading path components and Windows `.exe`/`.cmd` suffix. Used to
+/// match against `SHELL_ALLOWLIST`.
+pub fn extract_program(command: &str) -> Option<String> {
+    let first = command.split_whitespace().next()?;
+    // Strip drive/path prefix if any
+    let basename = std::path::Path::new(first)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| first.to_string());
+    // Strip trailing extension (Windows)
+    let stripped = basename
+        .rsplit_once('.')
+        .map(|(stem, ext)| {
+            let lower = ext.to_ascii_lowercase();
+            if matches!(lower.as_str(), "exe" | "cmd" | "bat" | "ps1") {
+                stem.to_string()
+            } else {
+                basename.clone()
+            }
+        })
+        .unwrap_or(basename);
+    Some(stripped.to_ascii_lowercase())
+}
+
+/// Validates a `run_shell` invocation against the metacharacter denylist and
+/// command allowlist. Returns the canonical program name on success, or an
+/// error string suitable for surfacing to the user.
+pub fn validate_shell_command(command: &str) -> Result<String, String> {
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return Err("Empty shell command.".to_string());
+    }
+    if trimmed.contains(SHELL_METACHARS) {
         return Err("Shell metacharacters are not allowed.".to_string());
     }
+    let program = extract_program(trimmed)
+        .ok_or_else(|| "Could not parse shell command.".to_string())?;
+    if !SHELL_ALLOWLIST.contains(&program.as_str()) {
+        return Err(format!(
+            "Command '{}' is not on the allowlist. Allowed: {}",
+            program,
+            SHELL_ALLOWLIST.join(", ")
+        ));
+    }
+    Ok(program)
+}
+
+#[command]
+pub async fn run_shell(command: String, cwd: Option<String>, root: Option<String>) -> Result<ShellResult, String> {
+    let program = validate_shell_command(&command)?;
+    log::info!("run_shell: program={} cwd={:?}", program, cwd);
 
     let mut builder = AsyncCommand::new(if cfg!(target_os = "windows") { "cmd" } else { "sh" });
     if cfg!(target_os = "windows") {
@@ -595,9 +661,151 @@ pub async fn run_shell(command: String, cwd: Option<String>, root: Option<String
         .await
         .map_err(|e| format!("Failed to execute shell command: {}", e))?;
 
+    log::info!(
+        "run_shell: program={} exit={} stdout={}B stderr={}B",
+        program,
+        output.status.code().unwrap_or(-1),
+        output.stdout.len(),
+        output.stderr.len()
+    );
+
     Ok(ShellResult {
         stdout: String::from_utf8_lossy(&output.stdout).to_string(),
         stderr: String::from_utf8_lossy(&output.stderr).to_string(),
         return_code: output.status.code().unwrap_or(-1),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    // ---- extract_program ----
+    #[test]
+    fn extract_program_simple() {
+        assert_eq!(extract_program("git status").as_deref(), Some("git"));
+        assert_eq!(extract_program("npm run build").as_deref(), Some("npm"));
+        assert_eq!(extract_program("pio").as_deref(), Some("pio"));
+    }
+
+    #[test]
+    fn extract_program_strips_path() {
+        assert_eq!(
+            extract_program("C:\\tools\\git.exe status").as_deref(),
+            Some("git")
+        );
+        assert_eq!(
+            extract_program("/usr/local/bin/cargo build").as_deref(),
+            Some("cargo")
+        );
+    }
+
+    #[test]
+    fn extract_program_strips_windows_ext() {
+        assert_eq!(extract_program("git.exe status").as_deref(), Some("git"));
+        assert_eq!(extract_program("npm.cmd install").as_deref(), Some("npm"));
+        assert_eq!(extract_program("script.ps1 arg").as_deref(), Some("script"));
+    }
+
+    #[test]
+    fn extract_program_empty() {
+        assert_eq!(extract_program(""), None);
+        assert_eq!(extract_program("   "), None);
+    }
+
+    // ---- validate_shell_command ----
+    #[test]
+    fn shell_allowlist_permits_dev_tools() {
+        assert!(validate_shell_command("pio run -t upload").is_ok());
+        assert!(validate_shell_command("git status").is_ok());
+        assert!(validate_shell_command("npm install").is_ok());
+        assert!(validate_shell_command("cargo build").is_ok());
+    }
+
+    #[test]
+    fn shell_allowlist_rejects_unknown() {
+        let err = validate_shell_command("rm -rf C:\\Windows").unwrap_err();
+        assert!(err.contains("not on the allowlist"), "got: {}", err);
+        assert!(validate_shell_command("curl evil.example.com").is_err());
+        assert!(validate_shell_command("powershell -c whatever").is_err());
+    }
+
+    #[test]
+    fn shell_rejects_metacharacters() {
+        // even allowlisted commands cannot use shell features
+        assert!(validate_shell_command("git status && rm -rf /").is_err());
+        assert!(validate_shell_command("git status | grep foo").is_err());
+        assert!(validate_shell_command("git status; ls").is_err());
+        assert!(validate_shell_command("echo $HOME").is_err());
+        assert!(validate_shell_command("echo `id`").is_err());
+        assert!(validate_shell_command("git status > out.txt").is_err());
+    }
+
+    #[test]
+    fn shell_rejects_empty_input() {
+        assert!(validate_shell_command("").is_err());
+        assert!(validate_shell_command("   ").is_err());
+    }
+
+    // ---- validate_leaf_name ----
+    #[test]
+    fn leaf_name_accepts_simple_names() {
+        assert!(validate_leaf_name("foo.txt", "file").is_ok());
+        assert!(validate_leaf_name("module", "folder").is_ok());
+    }
+
+    #[test]
+    fn leaf_name_rejects_traversal() {
+        assert!(validate_leaf_name("../etc/passwd", "file").is_err());
+        assert!(validate_leaf_name("foo/bar", "file").is_err());
+        assert!(validate_leaf_name(".", "file").is_err());
+        assert!(validate_leaf_name("..", "file").is_err());
+    }
+
+    #[test]
+    fn leaf_name_rejects_empty() {
+        assert!(validate_leaf_name("", "file").is_err());
+        assert!(validate_leaf_name("   ", "file").is_err());
+    }
+
+    // ---- normalize_lexical ----
+    #[test]
+    fn normalize_collapses_parent_dirs() {
+        let p = normalize_lexical(&PathBuf::from("a/b/../c"));
+        assert_eq!(p, PathBuf::from("a/c"));
+    }
+
+    #[test]
+    fn normalize_drops_curdir() {
+        let p = normalize_lexical(&PathBuf::from("a/./b"));
+        assert_eq!(p, PathBuf::from("a/b"));
+    }
+
+    // ---- validate_path: traversal containment ----
+    #[test]
+    fn validate_path_blocks_traversal_outside_root() {
+        // Build a sandbox so the test runs anywhere
+        let tmp = std::env::temp_dir().join(format!(
+            "embedist_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let root = tmp.canonicalize().unwrap();
+        let root_str = root.to_string_lossy().to_string();
+
+        // inside root - ok
+        let inside = root.join("foo.txt");
+        assert!(validate_path(&inside.to_string_lossy(), &root_str).is_ok());
+
+        // .. escape - blocked
+        let escape = format!("{}/../../etc/passwd", root_str);
+        let err = validate_path(&escape, &root_str).unwrap_err();
+        assert!(err.contains("outside project root"), "got: {}", err);
+
+        std::fs::remove_dir_all(&root).ok();
+    }
 }
