@@ -74,9 +74,13 @@
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
 
-  /* Focus — apply with `outline: var(--focus-ring); outline-offset: 2px`
-     inside a `:focus-visible` selector. Used to standardize keyboard nav. */
-  --focus-ring: 2px solid var(--accent);
+  /* Focus — atomic tokens (width / style / color) because some browsers
+     don't reliably substitute a compound shorthand stored in a single
+     custom property into the `outline:` shorthand. Apply with separate
+     properties inside a `:focus-visible` selector. */
+  --focus-ring-width: 2px;
+  --focus-ring-style: solid;
+  --focus-ring-color: var(--accent);
   --focus-ring-offset: 2px;
 }
 
@@ -150,28 +154,25 @@ button {
    :focus-visible (only fires when the browser thinks the user is using the
    keyboard). Individual components may override with a tighter ring but
    should not remove it entirely. */
+/* Global focus ring. We use `box-shadow` instead of `outline` because
+   Chromium has a long-standing quirk where the UA `:focus-visible`
+   `outline-style: auto` styling can't be fully overridden by an author
+   `outline-style: solid` — the rendered width stays at the UA's 1px
+   regardless of what the author specifies. `box-shadow` has no such
+   issue and is the modern recommendation for keyboard focus rings.
+   We also kill the UA outline explicitly so the two don't double up. */
 :focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color);
   border-radius: var(--radius-sm);
-}
-
-button:focus-visible,
-a:focus-visible,
-[role="button"]:focus-visible,
-[role="menuitem"]:focus-visible,
-[role="tab"]:focus-visible,
-[tabindex]:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
 }
 
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 0;
-  box-shadow: 0 0 0 4px var(--accent-focus);
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-color),
+              0 0 0 calc(var(--focus-ring-width) + 4px) var(--accent-focus);
 }
 
 /* Respect reduced-motion preferences across all components. */
