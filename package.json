@@ -1,13 +1,14 @@
 {
   "name": "embedist",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "description": "AI-native embedded development environment",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:versions": "node scripts/check-version-sync.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",
