@@ -42,6 +42,23 @@ const MODE_LABELS: Record<AIMode, string> = {
   agent: 'Agent',
 };
 
+// Phase detection: prefer explicit machine-readable markers, fall back to
+// anchored phrase matches near the message end. Bare substring matches like
+// "approve" or "?" anywhere in the body produced false positives.
+type PlanPhase = 'explore' | 'design' | 'review' | 'clarify' | 'ready';
+const PHASE_MARKER_RE = /\[\[\s*phase\s*:\s*(explore|design|review|clarify|ready)\s*\]\]/i;
+const READY_PHRASES = /(plan\s+ready\s+for\s+approval|awaiting\s+approval|ready\s+for\s+approval)\b/i;
+const CLARIFY_PHRASES = /(awaiting\s+clarification|need(?:s|ed)?\s+clarification|please\s+clarify)\b/i;
+
+export function detectPlanPhase(content: string): PlanPhase | null {
+  const marker = PHASE_MARKER_RE.exec(content);
+  if (marker) return marker[1].toLowerCase() as PlanPhase;
+  const tail = content.slice(-400);
+  if (READY_PHRASES.test(tail)) return 'ready';
+  if (CLARIFY_PHRASES.test(tail)) return 'clarify';
+  return null;
+}
+
 function AIChatPanelContent() {
   const {
     mode,
@@ -112,9 +129,8 @@ function AIChatPanelContent() {
     const lastMsg = messages[messages.length - 1];
     if (lastMsg.role === 'assistant' && lastMsg.mode === 'plan' && lastMsg.content.trim()) {
       setPlanContent(lastMsg.content);
-      if (lastMsg.content.toLowerCase().includes('approve')) {
-        setPlanPhase('ready');
-      }
+      const phase = detectPlanPhase(lastMsg.content);
+      if (phase) setPlanPhase(phase);
     }
   }, [mode, messages, setPlanContent, setPlanPhase]);
 
@@ -146,11 +162,8 @@ function AIChatPanelContent() {
     const lastMsg = messages[messages.length - 1];
     if (lastMsg.role === 'assistant' && lastMsg.mode === 'agent') {
       setPlanContent(lastMsg.content);
-      if (lastMsg.content.toLowerCase().includes('approve')) {
-        setPlanPhase('ready');
-      } else if (lastMsg.content.includes('?')) {
-        setPlanPhase('clarify');
-      }
+      const phase = detectPlanPhase(lastMsg.content);
+      if (phase) setPlanPhase(phase);
     }
   }, [messages, mode, setPlanContent, setPlanPhase]);
 
