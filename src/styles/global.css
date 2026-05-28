@@ -5,33 +5,34 @@
   --bg-tertiary: #1A1A1A;
   --bg-surface: #1E1E1E;
   --bg-surface-hover: #272727;
-  
+
   /* Border Colors - subtle and refined */
   --border-default: #2A2A2A;
   --border-active: #404040;
   --border-subtle: #1F1F1F;
-  
+
   /* Text Colors - high contrast like Vercel */
   --text-primary: #EDEDED;
   --text-secondary: #A1A1A1;
   --text-muted: #6B6B6B;
   --text-inverse: #000000;
-  
+
   /* Accent Colors - Vercel's blurple/indigo */
   --accent: #6366F1;
   --accent-hover: #818CF8;
   --accent-muted: rgba(99, 102, 241, 0.15);
-  
+  --accent-focus: rgba(99, 102, 241, 0.45);
+
   /* Status Colors - refined */
   --success: #22C55E;
   --error: #EF4444;
   --warning: #F59E0B;
   --info: #3B82F6;
-  
+
   /* Typography */
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Consolas', monospace;
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  
+
   /* Font Sizes */
   --text-xs: 11px;
   --text-sm: 12px;
@@ -39,7 +40,7 @@
   --text-md: 14px;
   --text-lg: 16px;
   --text-xl: 20px;
-  
+
   /* Spacing */
   --space-xs: 4px;
   --space-sm: 8px;
@@ -47,24 +48,36 @@
   --space-lg: 16px;
   --space-xl: 24px;
   --space-xxl: 32px;
-  
+
   /* Layout */
   --titlebar-height: 32px;
   --menubar-height: 28px;
   --sidebar-width: 48px;
   --tabbar-height: 36px;
   --statusbar-height: 24px;
-  
+
   /* Effects */
   --transition-fast: 100ms ease;
   --transition-normal: 150ms ease;
   --transition-slow: 250ms ease;
-  
+
   /* Radius */
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 12px;
+
+  /* Elevation — 3-tier shadow scale. Use sm for inputs/inline UI,
+     md for popovers/menus/tooltips, lg for modals/dialogs.
+     Consolidated from ~9 ad-hoc shadow values across the codebase. */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+  /* Focus — apply with `outline: var(--focus-ring); outline-offset: 2px`
+     inside a `:focus-visible` selector. Used to standardize keyboard nav. */
+  --focus-ring: 2px solid var(--accent);
+  --focus-ring-offset: 2px;
 }
 
 * {
@@ -126,37 +139,87 @@ a:hover {
   color: var(--text-primary);
 }
 
-  button {
+button {
   cursor: pointer;
   border: none;
   background: none;
   color: inherit;
 }
 
+/* Global keyboard-navigation focus ring. Mouse interactions stay quiet via
+   :focus-visible (only fires when the browser thinks the user is using the
+   keyboard). Individual components may override with a tighter ring but
+   should not remove it entirely. */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-sm);
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="menuitem"]:focus-visible,
+[role="tab"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px var(--accent-focus);
+}
+
+/* Respect reduced-motion preferences across all components. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 [data-theme='light'] {
+  /* Light theme rebuilt for WCAG AA contrast — primary text on every
+     surface clears 7:1, secondary text clears 4.5:1. Surfaces are slightly
+     warmer (#FAFAFA → #F1F1F1) so they don't look gray-on-white. */
   --bg-primary: #FFFFFF;
-  --bg-secondary: #F5F5F5;
-  --bg-tertiary: #EEEEEE;
-  --bg-surface: #E8E8E8;
+  --bg-secondary: #FAFAFA;
+  --bg-tertiary: #F3F3F3;
+  --bg-surface: #ECECEC;
   --bg-surface-hover: #E0E0E0;
 
-  --border-default: #E0E0E0;
-  --border-active: #CCCCCC;
-  --border-subtle: #EBEBEB;
+  --border-default: #D4D4D4;
+  --border-active: #A3A3A3;
+  --border-subtle: #E5E5E5;
 
-  --text-primary: #1A1A1A;
-  --text-secondary: #555555;
-  --text-muted: #888888;
+  --text-primary: #0F0F10;
+  --text-secondary: #404045;
+  --text-muted: #6B6B70;
   --text-inverse: #FFFFFF;
 
-  --accent: #4F46E5;
-  --accent-hover: #6366F1;
-  --accent-muted: rgba(79, 70, 229, 0.12);
+  --accent: #3730A3;
+  --accent-hover: #4338CA;
+  --accent-muted: rgba(55, 48, 163, 0.10);
+  --accent-focus: rgba(55, 48, 163, 0.35);
 
-  --success: #16A34A;
-  --error: #DC2626;
-  --warning: #D97706;
-  --info: #2563EB;
+  --success: #15803D;
+  --error: #B91C1C;
+  --warning: #B45309;
+  --info: #1D4ED8;
+
+  /* Shadows on light surfaces need lower opacity to read as elevation
+     instead of grime. */
+  --shadow-sm: 0 1px 2px rgba(15, 15, 16, 0.08);
+  --shadow-md: 0 4px 12px rgba(15, 15, 16, 0.12);
+  --shadow-lg: 0 16px 40px rgba(15, 15, 16, 0.18);
 }
 
 [data-theme='light'] ::-webkit-scrollbar-track {
