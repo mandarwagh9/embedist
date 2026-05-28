@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v0.39.1](https://github.com/mandarwagh9/embedist/releases/tag/v0.39.1) — 2026-05-28
+
+### Fixed
+- **Focus ring no longer renders as 1px UA default.** Headless UI testing surfaced that the v0.39.0 `:focus-visible` rule used `outline: 2px solid var(--accent)` but Chromium has a long-standing quirk where the UA `outline-style: auto` 1px focus ring can't be fully replaced by an author `outline-style: solid` — the rendered width stays at 1px regardless. Switched the focus ring to `box-shadow` (the modern recommendation), which has no such issue. Verified: every focused interactive element now shows a clean `0 0 0 2px var(--accent)` shadow.
+- **SetupWizard now follows the theme.** The wizard modal had a hardcoded Catppuccin palette (`#1e1e2e`, `#cdd6f4`, `#89b4fa`, etc), so flipping to light theme left the first-launch modal stuck on dark surfaces. Rewrote to use `var(--bg-*)`, `var(--text-*)`, `var(--accent)` everywhere. Verified in both themes.
+- **Status toasts now follow the theme.** Toast success/error/warning/info backgrounds used hardcoded RGBA literals; replaced with `color-mix(in srgb, var(--success) 15%, transparent)` (and equivalents) so they tint correctly when `--success`/`--error`/etc change with theme.
+
+### Added
+- **Headless UI smoke test.** `scripts/test-ui-headless.py` boots the Vite dev server in a Playwright Chromium with a Tauri shim, walks through the default view, focus ring, light theme, Serial sidebar, and Plot view toggle. Captures screenshots under `scripts/ui-screenshots/` (gitignored). Useful for catching CSS regressions before release.
+- **Pure-logic smoke test.** `scripts/test-pure-logic.mjs` compiles `serial-parsing.ts` and `ai-pricing.ts` via esbuild and runs 30 assertions covering CSV/JSON/key-value parsing, pricing math, and formatter edge cases.
+
+### Documentation
+- `docs/superpowers/specs/2026-05-28-theme-token-sweep.md` — the rest of the audit: 17 component files still have hardcoded hex values. Split into Category A (replace with tokens — 9 files), Category B (intentional palettes — leave), Category C (TSX inline styles).
+
+---
+
 ## [v0.39.0](https://github.com/mandarwagh9/embedist/releases/tag/v0.39.0) — 2026-05-28
 
 ### Added

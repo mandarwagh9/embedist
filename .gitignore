@@ -10,3 +10,7 @@ src-tauri/target/
 *.ilk
 *.exp
 *.lib
+.gstack/
+
+# Test artifacts (the test scripts themselves are tracked)
+scripts/ui-screenshots/
