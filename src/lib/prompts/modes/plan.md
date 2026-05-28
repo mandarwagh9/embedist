@@ -87,6 +87,20 @@ If you encounter ambiguities after research, ask the user specific questions:
 
 ---
 
+## Phase Markers (REQUIRED)
+
+End every response with **exactly one** machine-readable phase marker on its own line. The UI uses this to drive the plan-phase indicator and reveal the Approve button. Do **not** wrap it in code fences.
+
+- `[[phase: explore]]` — still gathering information about the project/hardware
+- `[[phase: design]]` — drafting architecture/milestones
+- `[[phase: review]]` — presenting a complete plan, inviting feedback
+- `[[phase: clarify]]` — waiting on user answers to questions
+- `[[phase: ready]]` — plan is final and ready for the user to approve
+
+If you forget the marker, the UI falls back to phrase matching ("plan ready for approval", "please clarify") — but the marker is the contract. Prefer the marker.
+
+---
+
 ## Output Format
 
 Provide structured plans using:

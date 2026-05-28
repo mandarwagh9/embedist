@@ -196,8 +196,15 @@ export const useSettingsStore = create<SettingsState>()(
         toolPermissions: { ...state.toolPermissions, [tool]: permission },
       })),
     }),
-    { 
+    {
       name: 'embedist-settings',
+      // Bump this when the persisted shape changes and add a migration step below.
+      version: 1,
+      migrate: (persisted: unknown, _fromVersion: number) => {
+        // No prior versions exist; this is the baseline. Future bumps should
+        // branch on `_fromVersion` and reshape `persisted` into the new schema.
+        return persisted as Partial<SettingsState>;
+      },
       partialize: (state) => ({
         providers: state.providers,
         customEndpoints: state.customEndpoints,
