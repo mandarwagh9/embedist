@@ -593,38 +593,25 @@ export const useFileStore = create<FileState>()(
     }),
     {
       name: 'embedist-file-store',
+      // File contents are NOT persisted — they're reloaded from disk when a
+      // tab is reopened, which keeps localStorage bounded. We still persist
+      // the tab list, recent-files index, project root and board detection.
       onRehydrateStorage: () => (state) => {
         if (state) {
-          const savedFileContents = (state as unknown as { fileContents?: Record<string, string> }).fileContents;
-          const savedOriginalContents = (state as unknown as { originalContents?: Record<string, string> }).originalContents;
-          if (savedFileContents) {
-            state.fileContents = new Map(Object.entries(savedFileContents));
-          }
-          if (savedOriginalContents) {
-            state.originalContents = new Map(Object.entries(savedOriginalContents));
-          }
-          if (state.openTabs.length > 0) {
-            state.openTabs = state.openTabs.map(tab => {
-              const content = state.fileContents.get(tab.path);
-              if (content !== undefined) {
-                return { ...tab, content };
-              }
-              return tab;
-            });
-          }
+          // Reset content maps; they'll be populated when files reopen.
+          state.fileContents = new Map();
+          state.originalContents = new Map();
         }
       },
       partialize: (state) => ({
         rootPath: state.rootPath,
         projectName: state.projectName,
-        openTabs: state.openTabs,
+        openTabs: state.openTabs.map(({ content: _content, ...rest }) => rest),
         activeTabId: state.activeTabId,
         recentFiles: state.recentFiles,
         files: state.files,
         isPlatformIOProject: state.isPlatformIOProject,
         detectedBoard: state.detectedBoard,
-        fileContents: Object.fromEntries(state.fileContents),
-        originalContents: Object.fromEntries(state.originalContents),
       }),
     }
   )
