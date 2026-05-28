@@ -307,18 +307,28 @@ export async function executeTool(callId: string, name: string, args: Record<str
       arguments: argStr,
     });
 
+    // Wait for the user's permission decision with a hard 30s timeout. The
+    // poll loop tracks its own cancellation so the inner setTimeout chain
+    // can't outlive the outer Promise once the timeout fires.
+    let pollHandle: ReturnType<typeof setTimeout> | null = null;
+    let resolved = false;
     const timeout = setTimeout(() => {
+      if (resolved) return;
+      if (pollHandle) clearTimeout(pollHandle);
       useAIStore.getState().setPermissionDecision('deny');
     }, 30000);
 
     await new Promise<void>((resolve) => {
       const check = () => {
+        if (resolved) return;
         const pending = useAIStore.getState().pendingPermission;
         if (pending === null) {
+          resolved = true;
           clearTimeout(timeout);
+          pollHandle = null;
           resolve();
         } else {
-          setTimeout(check, 100);
+          pollHandle = setTimeout(check, 100);
         }
       };
       check();
