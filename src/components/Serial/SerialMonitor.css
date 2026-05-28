@@ -242,3 +242,53 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* View-mode toggle (Text / Plot / Split) */
+.serial-view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  margin-right: var(--space-xs);
+}
+
+.serial-view-btn {
+  padding: 2px var(--space-sm);
+  font-size: var(--text-xs);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.serial-view-btn:hover {
+  background: var(--bg-surface-hover);
+}
+
+.serial-view-btn.active {
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+
+.serial-view-btn:not(:last-child) {
+  border-right: 1px solid var(--border-default);
+}
+
+/* When the plotter is visible it takes a fixed slice of the available area;
+   split view divides it 50/50 with the text log. */
+.serial-plot-wrapper.full {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-xs);
+}
+
+.serial-plot-wrapper.half {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-xs) var(--space-xs) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.serial-output.half {
+  flex: 1;
+  min-height: 0;
+}

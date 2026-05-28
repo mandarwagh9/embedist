@@ -1,7 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { parseTelemetryLine } from '../../lib/serial-parsing';
+import { SerialPlotter } from './SerialPlotter';
 import './SerialMonitor.css';
+
+type ViewMode = 'text' | 'plot' | 'split';
+const MAX_PLOT_SAMPLES = 2000;
 
 const BAUD_RATES = [74480, 115200, 9600, 19200, 38400, 57600, 230400, 460800, 921600, 250000];
 const LINE_ENDINGS = [
@@ -51,6 +56,20 @@ export function SerialMonitor() {
   const [input, setInput] = useState('');
   const [isConnecting, setIsConnecting] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('text');
+
+  // Derived stream of parsed numeric samples — kept here (not in state) so
+  // we don't pay the parse cost twice per render. Only the most recent
+  // MAX_PLOT_SAMPLES survive the slice in <SerialPlotter />.
+  const plotSamples = useMemo(() => {
+    const out: { ts: number; values: Record<string, number> }[] = [];
+    for (const l of logs) {
+      if (l.type !== 'info') continue;
+      const parsed = parseTelemetryLine(l.text);
+      if (parsed) out.push({ ts: l.timestamp, values: parsed.values });
+    }
+    return out.slice(-MAX_PLOT_SAMPLES);
+  }, [logs]);
   const logsEndRef = useRef<HTMLDivElement>(null);
   const readerRef = useRef<ReadableStreamDefaultReader | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -320,6 +339,35 @@ export function SerialMonitor() {
         )}
         
         <div className="serial-actions">
+          <div className="serial-view-toggle" role="tablist" aria-label="View mode">
+            <button
+              className={`serial-btn serial-view-btn ${viewMode === 'text' ? 'active' : ''}`}
+              onClick={() => setViewMode('text')}
+              role="tab"
+              aria-selected={viewMode === 'text'}
+              title="Text view"
+            >
+              Text
+            </button>
+            <button
+              className={`serial-btn serial-view-btn ${viewMode === 'plot' ? 'active' : ''}`}
+              onClick={() => setViewMode('plot')}
+              role="tab"
+              aria-selected={viewMode === 'plot'}
+              title="Plot view"
+            >
+              Plot
+            </button>
+            <button
+              className={`serial-btn serial-view-btn ${viewMode === 'split' ? 'active' : ''}`}
+              onClick={() => setViewMode('split')}
+              role="tab"
+              aria-selected={viewMode === 'split'}
+              title="Split view"
+            >
+              Split
+            </button>
+          </div>
           <button className="serial-btn" onClick={clearLogs} title="Clear">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
@@ -333,23 +381,31 @@ export function SerialMonitor() {
         </div>
       </div>
 
-      <div className="serial-output">
-        {logs.length === 0 ? (
-          <div className="serial-placeholder">
-            <span>No serial output</span>
-          </div>
-        ) : (
-          logs.map((log) => (
-            <div key={log.id} className={`serial-line ${log.type}`}>
-              <span className="serial-timestamp">
-                {new Date(log.timestamp).toLocaleTimeString()}
-              </span>
-              <span className="serial-text">{log.text}</span>
+      {(viewMode === 'plot' || viewMode === 'split') && (
+        <div className={`serial-plot-wrapper ${viewMode === 'split' ? 'half' : 'full'}`}>
+          <SerialPlotter samples={plotSamples} />
+        </div>
+      )}
+
+      {(viewMode === 'text' || viewMode === 'split') && (
+        <div className={`serial-output ${viewMode === 'split' ? 'half' : 'full'}`}>
+          {logs.length === 0 ? (
+            <div className="serial-placeholder">
+              <span>No serial output</span>
             </div>
-          ))
-        )}
-        <div ref={logsEndRef} />
-      </div>
+          ) : (
+            logs.map((log) => (
+              <div key={log.id} className={`serial-line ${log.type}`}>
+                <span className="serial-timestamp">
+                  {new Date(log.timestamp).toLocaleTimeString()}
+                </span>
+                <span className="serial-text">{log.text}</span>
+              </div>
+            ))
+          )}
+          <div ref={logsEndRef} />
+        </div>
+      )}
 
       <div className="serial-input-area">
         <input
