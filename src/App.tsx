@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useMemo, useState } from 'react';
+import { useEffect, useRef, useCallback, useMemo, useState, lazy, Suspense } from 'react';
 import { useUIStore } from './stores/uiStore';
 import { useSettingsStore } from './stores/settingsStore';
 import { useFileStore } from './stores/fileStore';
@@ -12,16 +12,26 @@ import { Sidebar } from './components/Layout/Sidebar';
 import { TabBar } from './components/Layout/TabBar';
 import { StatusBar } from './components/Layout/StatusBar';
 import { BottomPanel } from './components/Layout/BottomPanel';
-import { CodeEditor } from './components/Editor/CodeEditor';
-import { FileExplorer } from './components/FileExplorer/FileExplorer';
-import { AIChatPanel } from './components/AI/AIChatPanel';
-import { SerialMonitor } from './components/Serial/SerialMonitor';
-import { BuildPanel } from './components/Build/BuildPanel';
-import { SettingsModal } from './components/Settings/SettingsModal';
-import { SetupWizard } from './components/Settings/SetupWizard';
 import { ErrorBoundary } from './components/Common/ErrorBoundary';
 import { ToastContainer, setToastDispatcher, type ToastItem } from './components/Common/Toast';
 import './styles/global.css';
+
+// Lazy-load the heavy panels so the initial bundle is just shell + design
+// system. Monaco (CodeEditor) and Highlight.js (AIChatPanel) are the
+// biggest dependencies; this defers ~4 MB until the user opens those views.
+const CodeEditor = lazy(() => import('./components/Editor/CodeEditor').then(m => ({ default: m.CodeEditor })));
+const FileExplorer = lazy(() => import('./components/FileExplorer/FileExplorer').then(m => ({ default: m.FileExplorer })));
+const AIChatPanel = lazy(() => import('./components/AI/AIChatPanel').then(m => ({ default: m.AIChatPanel })));
+const SerialMonitor = lazy(() => import('./components/Serial/SerialMonitor').then(m => ({ default: m.SerialMonitor })));
+const BuildPanel = lazy(() => import('./components/Build/BuildPanel').then(m => ({ default: m.BuildPanel })));
+const SettingsModal = lazy(() => import('./components/Settings/SettingsModal').then(m => ({ default: m.SettingsModal })));
+const SetupWizard = lazy(() => import('./components/Settings/SetupWizard').then(m => ({ default: m.SetupWizard })));
+
+const PanelFallback = () => (
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', color: 'var(--text-muted)', fontSize: 'var(--text-sm)' }}>
+    Loading…
+  </div>
+);
 
 const SIDEBAR_MIN = 350;
 const SIDEBAR_MAX = 700;
@@ -356,15 +366,15 @@ void loop() {
   const renderSidebarContent = () => {
     switch (sidebarSection) {
       case 'files':
-        return <FileExplorer />;
+        return <Suspense fallback={<PanelFallback />}><FileExplorer /></Suspense>;
       case 'ai':
-        return <AIChatPanel />;
+        return <Suspense fallback={<PanelFallback />}><AIChatPanel /></Suspense>;
       case 'serial':
-        return <SerialMonitor />;
+        return <Suspense fallback={<PanelFallback />}><SerialMonitor /></Suspense>;
       case 'build':
-        return <BuildPanel />;
+        return <Suspense fallback={<PanelFallback />}><BuildPanel /></Suspense>;
       default:
-        return <FileExplorer />;
+        return <Suspense fallback={<PanelFallback />}><FileExplorer /></Suspense>;
     }
   };
 
@@ -406,12 +416,14 @@ void loop() {
 
           <div className="app-content">
             <ErrorBoundary fallback={<div style={{ padding: 20, color: '#6366F1', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Editor failed to load</div>}>
-              <CodeEditor
-                value={activeContent !== undefined ? activeContent : getDefaultCode()}
-                language={activeFileTab ? getLanguageFromPath(activeFileTab.path) : 'cpp'}
-                onChange={handleEditorChange}
-                readOnly={!activeFileTab}
-              />
+              <Suspense fallback={<PanelFallback />}>
+                <CodeEditor
+                  value={activeContent !== undefined ? activeContent : getDefaultCode()}
+                  language={activeFileTab ? getLanguageFromPath(activeFileTab.path) : 'cpp'}
+                  onChange={handleEditorChange}
+                  readOnly={!activeFileTab}
+                />
+              </Suspense>
             </ErrorBoundary>
           </div>
 
@@ -420,8 +432,10 @@ void loop() {
       </div>
 
       <StatusBar />
-      <SettingsModal />
-      <SetupWizard />
+      <Suspense fallback={null}>
+        <SettingsModal />
+        <SetupWizard />
+      </Suspense>
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
