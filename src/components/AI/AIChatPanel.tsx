@@ -18,6 +18,7 @@ import { FileReferencePicker } from './FileReferencePicker';
 import { SYSTEM_PROMPTS } from '../../lib/ai-prompts';
 import type { AIMode } from '../../lib/ai-prompts';
 import type { FileNode } from '../../types';
+import { estimateCostUSD, formatTokens, formatUSD } from '../../lib/ai-pricing';
 import './AIChatPanel.css';
 
 const MODE_COLORS: Record<AIMode, string> = {
@@ -547,19 +548,41 @@ function AIChatPanelContent() {
 
       {showInput && (
         <form className="ai-input-area" onSubmit={handleSubmit}>
-          {messages.length > 0 && (
-            <div className="ai-context-bar">
-              <span className="ai-context-bar-icon">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10"/>
-                  <path d="M12 16v-4M12 8h.01"/>
-                </svg>
-              </span>
-              <span className="ai-context-bar-text">
-                {messages.length} message{messages.length !== 1 ? 's' : ''} · mode: <strong>{MODE_LABELS[mode]}</strong> · provider: <strong>{providerLabel}</strong>
-              </span>
-            </div>
-          )}
+          {messages.length > 0 && (() => {
+            const totals = messages.reduce(
+              (acc, m) => {
+                if (m.usage) {
+                  acc.prompt += m.usage.prompt_tokens;
+                  acc.completion += m.usage.completion_tokens;
+                }
+                return acc;
+              },
+              { prompt: 0, completion: 0 }
+            );
+            const totalTokens = totals.prompt + totals.completion;
+            const providerCfg = useSettingsStore.getState().providers[activeProvider as keyof ReturnType<typeof useSettingsStore.getState>['providers']];
+            const model = providerCfg?.model ?? null;
+            const cost = estimateCostUSD(model, totals.prompt, totals.completion);
+            return (
+              <div className="ai-context-bar">
+                <span className="ai-context-bar-icon">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M12 16v-4M12 8h.01"/>
+                  </svg>
+                </span>
+                <span className="ai-context-bar-text">
+                  {messages.length} message{messages.length !== 1 ? 's' : ''} · <strong>{MODE_LABELS[mode]}</strong> · <strong>{providerLabel}</strong>
+                  {totalTokens > 0 && (
+                    <>
+                      {' · '}<strong>{formatTokens(totalTokens)}</strong> tokens
+                      {cost !== null && (<> · <strong>{formatUSD(cost)}</strong></>)}
+                    </>
+                  )}
+                </span>
+              </div>
+            );
+          })()}
           <div className="ai-input-row">
             <div className="ai-input-wrapper">
               <textarea

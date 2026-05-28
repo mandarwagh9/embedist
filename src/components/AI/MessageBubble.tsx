@@ -4,6 +4,9 @@ import { FeedbackPanel } from './FeedbackPanel';
 import { ToolCallBlock } from './ToolCallBlock';
 import type { AIMessage } from '../../stores/aiStore';
 import type { AIMode } from '../../lib/ai-prompts';
+import { estimateCostUSD, formatTokens, formatUSD } from '../../lib/ai-pricing';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { useAIStore } from '../../stores/aiStore';
 
 interface MessageBubbleProps {
   message: AIMessage;
@@ -123,12 +126,30 @@ export function MessageBubble({ message, onFeedback, onRetry }: MessageBubblePro
           </div>
         )}
 
-        {message.usage && !isUser && (
-          <div className="msg-usage">
-            <span className="msg-usage-label">{message.usage.total_tokens}</span>
-            <span className="msg-usage-detail">tokens</span>
-          </div>
-        )}
+        {message.usage && !isUser && (() => {
+          const activeProvider = useAIStore.getState().activeProvider;
+          const providerCfg = useSettingsStore.getState().providers[activeProvider as keyof ReturnType<typeof useSettingsStore.getState>['providers']];
+          const model = providerCfg?.model ?? null;
+          const cost = estimateCostUSD(
+            model,
+            message.usage.prompt_tokens,
+            message.usage.completion_tokens,
+          );
+          return (
+            <div className="msg-usage">
+              <span className="msg-usage-label">
+                {formatTokens(message.usage.total_tokens)}
+              </span>
+              <span className="msg-usage-detail">
+                tokens ({formatTokens(message.usage.prompt_tokens)} in /
+                {' '}{formatTokens(message.usage.completion_tokens)} out)
+              </span>
+              {cost !== null && (
+                <span className="msg-usage-cost">{formatUSD(cost)}</span>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="msg-actions">
           <button

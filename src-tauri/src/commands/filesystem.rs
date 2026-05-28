@@ -8,6 +8,17 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher, EventKind};
 
+/// Maximum size of a file the IDE will read fully into memory. Anything
+/// larger and `read_file` returns a friendly error instead of OOMing the
+/// app. `grep_search` uses the same ceiling per file. 50 MB is generous
+/// for source code while still preventing a 1 GB binary from blowing up
+/// the process.
+const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024;
+
+/// Cap for total nodes returned by `get_directory_tree` so a huge repo
+/// (or a symlink cycle) cannot exhaust memory or freeze the renderer.
+const MAX_TREE_NODES: usize = 10_000;
+
 fn normalize_lexical(path: &Path) -> PathBuf {
     let mut normalized = PathBuf::new();
     for component in path.components() {
@@ -126,6 +137,14 @@ pub struct DirectoryTree {
 #[command]
 pub fn read_file(path: String, root: String) -> Result<String, String> {
     let p = validate_path(&path, &root)?;
+    let meta = fs::metadata(&p).map_err(|e| format!("Failed to stat file: {}", e))?;
+    if meta.len() > MAX_FILE_SIZE {
+        return Err(format!(
+            "File too large: {:.1} MB exceeds {} MB limit",
+            meta.len() as f64 / (1024.0 * 1024.0),
+            MAX_FILE_SIZE / (1024 * 1024)
+        ));
+    }
     fs::read_to_string(&p).map_err(|e| format!("Failed to read file: {}", e))
 }
 
@@ -221,14 +240,20 @@ pub fn list_directory(path: String, root: String) -> Result<Vec<FileEntry>, Stri
 pub fn get_directory_tree(path: String, depth: Option<u32>, root: String) -> Result<DirectoryTree, String> {
     validate_path(&path, &root)?;
     let max_depth = depth.unwrap_or(3);
-    
-    fn build_tree(path: &str, current_depth: u32, max_depth: u32) -> Result<DirectoryTree, String> {
+
+    fn build_tree(
+        path: &str,
+        current_depth: u32,
+        max_depth: u32,
+        node_count: &mut usize,
+    ) -> Result<DirectoryTree, String> {
         let p = PathBuf::from(path);
         let name = p.file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| path.to_string());
-        
-        if p.is_file() || current_depth >= max_depth {
+
+        *node_count += 1;
+        if *node_count >= MAX_TREE_NODES || p.is_file() || current_depth >= max_depth {
             return Ok(DirectoryTree {
                 name,
                 path: path.to_string(),
@@ -236,17 +261,31 @@ pub fn get_directory_tree(path: String, depth: Option<u32>, root: String) -> Res
                 children: vec![],
             });
         }
-        
+
+        // Skip directories whose canonical form differs from the entry path
+        // (symlinks) to prevent infinite-loop traversal through symlink cycles.
+        if let (Ok(canonical), Ok(real)) = (p.canonicalize(), fs::read_link(&p)) {
+            log::debug!("skipping symlink during tree walk: {} -> {:?}", path, canonical);
+            let _ = real;
+            return Ok(DirectoryTree {
+                name,
+                path: path.to_string(),
+                is_dir: false,
+                children: vec![],
+            });
+        }
+
         let entries = fs::read_dir(path).map_err(|e| format!("Failed to read directory: {}", e))?;
         let mut children: Vec<DirectoryTree> = Vec::new();
-        
+
         for entry in entries.filter_map(|e| e.ok()) {
+            if *node_count >= MAX_TREE_NODES { break; }
             let child_path = entry.path();
-            if let Ok(child) = build_tree(&child_path.to_string_lossy(), current_depth + 1, max_depth) {
+            if let Ok(child) = build_tree(&child_path.to_string_lossy(), current_depth + 1, max_depth, node_count) {
                 children.push(child);
             }
         }
-        
+
         children.sort_by(|a, b| {
             match (a.is_dir, b.is_dir) {
                 (true, false) => std::cmp::Ordering::Less,
@@ -254,7 +293,7 @@ pub fn get_directory_tree(path: String, depth: Option<u32>, root: String) -> Res
                 _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
             }
         });
-        
+
         Ok(DirectoryTree {
             name,
             path: path.to_string(),
@@ -262,8 +301,9 @@ pub fn get_directory_tree(path: String, depth: Option<u32>, root: String) -> Res
             children,
         })
     }
-    
-    build_tree(&path, 0, max_depth)
+
+    let mut node_count = 0_usize;
+    build_tree(&path, 0, max_depth, &mut node_count)
 }
 
 #[command]
@@ -388,7 +428,10 @@ pub fn grep_search(
         if results.len() >= max { return; }
         let entries = match fs::read_dir(dir) {
             Ok(e) => e,
-            Err(_) => return,
+            Err(err) => {
+                log::warn!("grep_search: read_dir {} failed: {}", dir, err);
+                return;
+            }
         };
         for entry in entries.filter_map(|e| e.ok()) {
             if results.len() >= max { break; }
@@ -406,6 +449,11 @@ pub fn grep_search(
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default();
                 if !matches_file(&name, file_pat) { continue; }
+                // Skip files that exceed MAX_FILE_SIZE so a stray binary
+                // doesn't OOM the search.
+                if let Ok(meta) = fs::metadata(&path) {
+                    if meta.len() > MAX_FILE_SIZE { continue; }
+                }
                 if let Ok(content) = fs::read_to_string(&path) {
                     for (line_num, line) in content.lines().enumerate() {
                         if line.to_lowercase().contains(pat) {
@@ -780,6 +828,58 @@ mod tests {
     fn normalize_drops_curdir() {
         let p = normalize_lexical(&PathBuf::from("a/./b"));
         assert_eq!(p, PathBuf::from("a/b"));
+    }
+
+    // ---- file size limit ----
+    #[test]
+    fn read_file_rejects_files_above_limit() {
+        let tmp = std::env::temp_dir().join(format!(
+            "embedist_size_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let root = tmp.canonicalize().unwrap();
+        let huge = root.join("huge.bin");
+
+        // Sparse 60 MB file — we go just past MAX_FILE_SIZE (50 MB).
+        let f = std::fs::File::create(&huge).unwrap();
+        f.set_len(60 * 1024 * 1024).unwrap();
+
+        let err = read_file(
+            huge.to_string_lossy().to_string(),
+            root.to_string_lossy().to_string(),
+        )
+        .unwrap_err();
+        assert!(err.contains("too large"), "got: {}", err);
+
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn read_file_accepts_small_files() {
+        let tmp = std::env::temp_dir().join(format!(
+            "embedist_small_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let root = tmp.canonicalize().unwrap();
+        let small = root.join("ok.txt");
+        std::fs::write(&small, "hello").unwrap();
+
+        let content = read_file(
+            small.to_string_lossy().to_string(),
+            root.to_string_lossy().to_string(),
+        )
+        .unwrap();
+        assert_eq!(content, "hello");
+
+        std::fs::remove_dir_all(&root).ok();
     }
 
     // ---- validate_path: traversal containment ----

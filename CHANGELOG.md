@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v0.39.0](https://github.com/mandarwagh9/embedist/releases/tag/v0.39.0) — 2026-05-28
+
+### Added
+- **Serial data plotter.** Lines that look like CSV (`1.23,4.56`), labelled pairs (`temp:23.5 humidity:60`), or JSON (`{"x":1,"y":2}`) are auto-parsed into numeric series and rendered as a live SVG line chart. Toolbar in `SerialMonitor` toggles **Text / Plot / Split** view; the plotter shows live values per channel and supports pause/resume.
+- **Token usage + cost display.** Every assistant message footer shows prompt/completion token counts and an estimated USD cost based on the active provider's published list price. The conversation header tallies cumulative tokens and total cost for the session. Pricing table at `src/lib/ai-pricing.ts` covers the OpenAI, Anthropic, DeepSeek, and Google models exposed in Settings; Ollama / local models render `$0`; unknown models render counts without a misleading dollar figure.
+- **Parallel agent tool dispatch.** When the model returns a batch of read-only tool calls (`read_file`, `list_directory`, `get_directory_tree`, `search_code`, `web_search`), they now execute concurrently via `Promise.all` instead of sequentially. Mutating tools still run in order to preserve filesystem causality and toast order; mixed batches fall back to sequential execution.
+
+### Changed — performance + bundle
+- **Initial JS chunk dropped from 1.77 MB → 411 KB (-77%).** `vite.config.ts` `manualChunks` splits Monaco, highlight.js, and xterm into their own chunks. The four sidebar panels (FileExplorer, AIChatPanel, SerialMonitor, BuildPanel), CodeEditor, SettingsModal, and SetupWizard are now `React.lazy()` with `<Suspense>` fallbacks. Cold start is noticeably faster on slow disks; the editor only pays its 4 MB cost when a file is actually opened.
+
+### Changed — design system
+- **Focus rings everywhere.** New `--focus-ring` token + global `:focus-visible` selectors mean every interactive element shows a keyboard-nav outline. Inputs additionally get a 4-px accent halo via box-shadow.
+- **Light theme rebuilt for WCAG AA contrast.** Primary text clears 7:1 on every surface, accent moved from `#4F46E5` to `#3730A3`, surfaces re-warmed.
+- **3-tier shadow scale** (`--shadow-sm/md/lg`) consolidating 9 ad-hoc shadow values that had drifted across components.
+- **Reduced-motion support** — `prefers-reduced-motion: reduce` honored globally.
+
+### Changed — state + I/O
+- **`aiStore.messages` persistence capped at the most recent 50.** Previous behavior persisted unbounded history into localStorage, eventually hitting the 5–10 MB quota and silently dropping the whole store.
+- **`fileStore` no longer persists file contents.** Reopened tabs reload from disk via the existing path/content code path.
+- **`run_shell` audit logging is now structured.** Both invocation and result get a `log::info!` line with program name, cwd, exit code, and stdout/stderr byte counts.
+- **`read_file` rejects files above 50 MB** with a friendly error instead of OOMing the app. `grep_search` skips files above the same limit. `get_directory_tree` caps total nodes at 10,000 and short-circuits on symlinks to prevent cycle traversal.
+
+### Fixed
+- **Tool-permission polling timeout.** The 30-second deny fallback now cancels the inner `setTimeout` chain so the poller can't outlive the outer promise. Previously a hung dialog could keep the loop alive after the deny had been applied.
+
+### Tooling
+- **Version-drift guard.** `npm run check:versions` (`scripts/check-version-sync.mjs`) compares `package.json` ↔ `src-tauri/Cargo.toml` ↔ `src-tauri/tauri.conf.json`. CI fails the build on drift; the three sources are now mechanically required to agree.
+
+### Documentation
+- `docs/superpowers/specs/2026-05-28-sota-roadmap.md` — consolidated audit roadmap.
+- Five Tier-2 specs: clangd LSP bridge, GDB/OpenOCD debugger, embedding-based RAG, AI inline completions, auto-updater + code signing.
+- `2026-05-28-tier-3-4-followups.md` — small + strategic follow-ups grouped by domain.
+
+---
+
 ## [v0.38.0](https://github.com/mandarwagh9/embedist/releases/tag/v0.38.0) — 2026-05-28
 
 ### Security

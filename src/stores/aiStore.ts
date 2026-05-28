@@ -230,10 +230,13 @@ export const useAIStore = create<AIState>()(
     }),
     {
       name: 'embedist-ai-store',
+      // Cap persisted history at 50 most-recent messages. Unbounded growth
+      // pushed users past the 5–10 MB localStorage quota on long sessions
+      // and forced the runtime to drop the whole store.
       partialize: (state) => ({
         mode: state.mode,
         activeProvider: state.activeProvider,
-        messages: state.messages,
+        messages: state.messages.slice(-50),
         customModels: state.customModels,
       }),
     }

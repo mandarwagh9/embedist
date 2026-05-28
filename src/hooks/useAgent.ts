@@ -374,19 +374,38 @@ export function useAgent() {
             })),
           });
 
-          for (const tc of response.tool_calls) {
-            if (cancelRef.current) break;
+          // Read-only tools have no observable side effects and are safe to
+          // dispatch in parallel; mutating tools (write/create/build/shell)
+          // run sequentially to preserve filesystem causality and to keep
+          // user-visible toasts in order. If the model returned a mixed
+          // batch we fall back to fully sequential execution.
+          const READ_ONLY_TOOLS = new Set([
+            'read_file',
+            'list_directory',
+            'get_directory_tree',
+            'search_code',
+            'web_search',
+          ]);
+          const allReadOnly = response.tool_calls.every(tc => READ_ONLY_TOOLS.has(tc.name));
 
+          type ToolOutcome = {
+            tc: typeof response.tool_calls[0];
+            args: Record<string, unknown>;
+            result: Awaited<ReturnType<typeof safeExecuteTool>>;
+            elapsedMs: number;
+            blocked: boolean;
+          };
+
+          const runOne = async (tc: typeof response.tool_calls[0]): Promise<ToolOutcome> => {
             if (isBlocked(tc.name)) {
               logActivity('error', `${tc.name} blocked`, `This tool is blocked. Change permission in Settings.`);
-              conversationMessages.push({
-                id: `tool-${tc.id}`,
-                role: 'tool',
-                tool_call_id: tc.id,
-                content: `Tool "${tc.name}" is blocked. The user has configured to always block this tool.`,
-              });
-              toolCallsForMessage.push({ id: tc.id, name: tc.name, args: tc.arguments, output: `Tool "${tc.name}" is blocked.`, success: false });
-              continue;
+              return {
+                tc,
+                args: {},
+                result: { callId: tc.id, toolCallId: tc.id, success: false, output: `Tool "${tc.name}" is blocked.` },
+                elapsedMs: 0,
+                blocked: true,
+              };
             }
 
             const toolIcon = getIconForTool(tc.name);
@@ -406,6 +425,34 @@ export function useAgent() {
 
             const resultType: ActivityEntry['type'] = result.success ? toolIcon : 'error';
             logActivity(resultType, `${tc.name} → ${result.success ? 'OK' : 'FAILED'}`, result.output.substring(0, 300));
+
+            return { tc, args, result, elapsedMs, blocked: false };
+          };
+
+          let outcomes: ToolOutcome[];
+          if (allReadOnly) {
+            outcomes = await Promise.all(response.tool_calls.map(runOne));
+          } else {
+            outcomes = [];
+            for (const tc of response.tool_calls) {
+              if (cancelRef.current) break;
+              outcomes.push(await runOne(tc));
+            }
+          }
+
+          // Apply observable effects in tool_calls order so the conversation
+          // log and the toasts the user sees match the model's intent.
+          for (const { tc, args, result, elapsedMs, blocked } of outcomes) {
+            if (blocked) {
+              conversationMessages.push({
+                id: `tool-${tc.id}`,
+                role: 'tool',
+                tool_call_id: tc.id,
+                content: `Tool "${tc.name}" is blocked. The user has configured to always block this tool.`,
+              });
+              toolCallsForMessage.push({ id: tc.id, name: tc.name, args: tc.arguments, output: `Tool "${tc.name}" is blocked.`, success: false });
+              continue;
+            }
 
             toolCallsForMessage.push({
               id: tc.id,
@@ -427,10 +474,8 @@ export function useAgent() {
               } else if (tc.name === 'build_project') {
                 toast('success', 'Build completed successfully');
               }
-            } else {
-              if (tc.name === 'build_project') {
-                toast('error', 'Build failed — check the error output');
-              }
+            } else if (tc.name === 'build_project') {
+              toast('error', 'Build failed — check the error output');
             }
 
             const toolResultContent = result.success

@@ -162,3 +162,17 @@
   font-weight: 600;
   color: var(--accent);
 }
+
+.msg-usage-detail {
+  color: var(--text-muted);
+}
+
+.msg-usage-cost {
+  margin-left: auto;
+  padding: 1px var(--space-xs);
+  border-radius: var(--radius-sm);
+  background: var(--accent-muted);
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
