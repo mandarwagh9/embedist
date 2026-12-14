@@ -44,7 +44,7 @@ Yes, your code stays local. AI providers only receive the context you explicitly
 ## Getting Help
 
 ### Where can I report bugs?
-Open an issue on [GitHub](https://github.com/embedist/embedist/issues)
+Open an issue on [GitHub](https://github.com/mandarwagh9/embedist/issues)
 
 ### How can I contribute?
 See our [Contributing Guide](/development/contributing)
